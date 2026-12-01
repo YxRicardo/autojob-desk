@@ -1,0 +1,28 @@
+{
+  "name": "Fictional Candidate",
+  "headline": "Software Developer",
+  "contact": [
+    {
+      "text": "fixture@example.invalid"
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Summary",
+      "text": "Fictional developer interested in web tooling and test automation. All facts in this sample are invented."
+    },
+    {
+      "heading": "Experience",
+      "entries": [
+        {
+          "title": "Software Developer",
+          "org": "Fictional Labs",
+          "dates": "2024–2026",
+          "bullets": [
+            "Built local test forms and JavaScript fixtures for application workflows."
+          ]
+        }
+      ]
+    }
+  ]
+}

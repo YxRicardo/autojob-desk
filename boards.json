@@ -1,0 +1,12 @@
+[
+  { "name": "LinkedIn", "domain": "linkedin.com", "searchUrl": "https://www.linkedin.com/jobs/search/" },
+  { "name": "Indeed", "domain": "indeed.com", "searchUrl": "https://www.indeed.com/jobs" },
+  { "name": "Hiring Cafe", "domain": "hiring.cafe", "searchUrl": "https://hiring.cafe" },
+  { "name": "We Work Remotely", "domain": "weworkremotely.com", "searchUrl": "https://weworkremotely.com/remote-jobs" },
+  { "name": "Wellfound", "domain": "wellfound.com", "searchUrl": "https://wellfound.com/jobs" },
+  { "name": "Y Combinator", "domain": "workatastartup.com", "searchUrl": "https://www.workatastartup.com/companies" },
+  { "name": "Welcome to the Jungle", "domain": "welcometothejungle.com", "searchUrl": "https://www.welcometothejungle.com/en/jobs" },
+  { "name": "Hacker News Who's Hiring", "domain": "news.ycombinator.com", "searchUrl": "https://news.ycombinator.com/submitted?id=whoishiring" },
+  { "name": "Remote OK", "domain": "remoteok.com", "searchUrl": "https://remoteok.com/" },
+  { "name": "4 Day Week", "domain": "4dayweek.io", "searchUrl": "https://4dayweek.io/remote-jobs" }
+]

@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AutoJob</title>
+    <link rel="stylesheet" href="/vendor/xterm.css" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="localizing">
+    <header class="topbar">
+      <div class="brand">Auto_Job</div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="search" role="tab">搜索</button>
+        <button class="tab" data-tab="results" role="tab">结果</button>
+        <button class="tab" data-tab="applications" role="tab">自动投递</button>
+        <button class="tab" data-tab="profile" role="tab">个人资料</button>
+      </nav>
+      <div class="agent-picker" role="radiogroup" aria-label="使用的 Agent">
+        <span class="picker-label">Agent</span>
+        <button class="agent-option" data-agent="claude">Claude Code</button>
+        <button class="agent-option" data-agent="codex">Codex</button>
+        <button class="agent-option" data-agent="antigravity" disabled>Google Antigravity</button>
+      </div>
+      <button class="ghost small" id="updateAgents" title="把已安装的 Agent CLI 更新到最新版本">更新 CLI</button>
+      <button type="button" class="ghost small" id="toggleLanguage" lang="en-US">English</button>
+      <button class="ghost small danger" id="quitApp" title="退出 Auto_Job：关闭后台服务，并结束正在运行的 Agent">退出</button>
+    </header>
+
+    <main class="layout">
+      <section class="content">
+        <!-- Search -->
+        <div class="panel" id="tab-search">
+          <h1>新的搜索</h1>
+          <p class="muted">Agent 先按最新简历和搜索条件判断职位为高、中、低或不可用；明确不提供签证赞助的职位直接归为「不可用」。保存后自动开启新会话，读取参考文件，只对中/高职位二筛为「不可投递」「尝试投递」「优先投递」。</p>
+
+          <div class="notice" id="contextNotice" hidden>
+            请先到「个人资料」页上传简历。初次匹配只使用简历和本次搜索条件，参考文件用于之后的自动二次筛选。
+          </div>
+
+          <form id="searchForm" class="form">
+            <div class="field">
+              <div class="field-head">
+                <label for="query">想找什么工作</label>
+                <button type="button" class="ghost small" id="queryHistoryToggle" aria-expanded="false" aria-controls="queryHistory" title="选择以前搜索时输入过的内容" hidden>历史搜索</button>
+              </div>
+              <textarea id="query" rows="3" required placeholder="例如：data analyst, remote, United States"></textarea>
+              <div class="query-history" id="queryHistory" hidden>
+                <ul id="queryHistoryList"></ul>
+                <button type="button" class="ghost small danger" id="clearQueryHistory">清空历史</button>
+              </div>
+              <small>可以写职位、关键词、地点和偏好，中英文都可以。</small>
+            </div>
+
+            <div class="row">
+              <label class="field grow">
+                <span>招聘网站</span>
+                <select id="board"></select>
+              </label>
+              <label class="field narrow">
+                <span>最多收集职位数</span>
+                <input id="maxJobs" type="number" min="0" max="1000" value="30" />
+              </label>
+            </div>
+            <label class="field" id="customBoardField" hidden>
+              <span>网站搜索页网址</span>
+              <input id="customBoard" type="url" placeholder="https://..." />
+            </label>
+            <small class="muted">收集的是未筛选的原始职位，最终可投递的通常只有一部分。填 0 表示一直翻页，直到网站没有更多结果。</small>
+            <label class="field narrow">
+              <span>公司投递次数上限 n</span>
+              <input id="companyApplicationLimit" type="number" min="0" step="1" value="0" aria-describedby="companyApplicationLimitHelp" />
+            </label>
+            <small class="muted" id="companyApplicationLimitHelp">同一公司累计成功投递次数大于等于 n 时，初筛直接排除该公司的所有职位，不进入二筛。包含手动确认提交成功；0 表示不限。</small>
+            <label class="field narrow">
+              <span>每家公司二筛职位上限</span>
+              <input id="companyScreeningLimit" type="number" min="0" step="1" value="2" required aria-describedby="companyScreeningLimitHelp" />
+            </label>
+            <small class="muted" id="companyScreeningLimitHelp">初筛为「高」的职位优先，同档按原顺序。0 表示不限。</small>
+            <label class="check"><input id="reevaluate" type="checkbox" />重新评估以前判过的职位</label>
+            <small class="muted">默认会跳过以前的搜索已经判为「不可用」（明确不提供签证担保）的职位，以及用同一份简历、同一个搜索条件在 30 天内判为「低」的职位。勾选后重新判断这些职位；公司投递次数上限仍然生效。</small>
+
+            <div class="actions">
+              <button type="submit" class="primary" id="searchButton">开始搜索</button>
+            </div>
+          </form>
+
+          <div class="tips">
+            <h2>过程中需要你做的</h2>
+            <ul>
+              <li>网站要求登录时，Agent 用「个人资料」里保存的网站账号自动登录，邮箱验证码从已连接的 Gmail 读取。没有保存账号、出现图形验证码或手机两步验证时，Agent 会在终端里提示你：请在弹出的 Chrome 窗口里自己完成，然后在终端里告诉它继续。</li>
+              <li>登录状态会保存下来，以后不用再登录。</li>
+              <li>搜索完成后，到「结果」页查看排好序的职位。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div class="panel" id="tab-results" hidden>
+          <div class="results">
+            <aside class="run-list">
+              <div class="run-list-header">
+                <h2>搜索记录</h2>
+                <button class="ghost small" id="refreshRuns" title="刷新">刷新</button>
+              </div>
+              <ul id="runs"></ul>
+            </aside>
+            <div class="run-detail" id="runDetail">
+              <p class="empty">还没有搜索记录。</p>
+            </div>
+          </div>
+          <details class="card excluded-panel" id="excludedPanel">
+            <summary id="excludedSummary">已排除职位（0）</summary>
+            <p class="hint">这些职位以后的搜索不会再收集，也不会出现在自动投递的候选名单里。已经成功投递的职位不用在这里排除，搜索时会自动跳过。点「恢复」可让某个职位重新出现。</p>
+            <div id="excludedList"></div>
+          </details>
+        </div>
+
+        <!-- Selected-job applications -->
+        <div class="panel" id="tab-applications" hidden>
+          <div class="detail-header">
+            <div><h1>自动投递</h1><p class="muted">只显示已完成二筛的「优先投递」和「尝试投递」职位。勾选职位后即可开始投递。在「结果」页手动排除的职位不会出现在这里。</p></div>
+            <button class="ghost small" id="refreshApplications">刷新职位</button>
+          </div>
+          <div class="application-toolbar">
+            <label class="field grow"><span>搜索记录</span><select id="applicationRunFilter" aria-label="投递职位的搜索记录"><option value="">全部搜索记录</option></select></label>
+            <label class="field narrow"><span>二筛结论</span><select id="applicationLevelFilter" aria-label="投递职位的二筛结论"><option value="">全部可投递</option><option value="priority_apply">优先投递</option><option value="try_apply">尝试投递</option></select></label>
+          </div>
+          <div class="application-toolbar">
+            <label class="check"><input id="selectAllApplications" type="checkbox" />全选当前列表中可勾选的职位</label>
+            <span class="muted" id="applicationSelectionCount" aria-live="polite">已勾选 0 个职位</span>
+            <button type="button" class="ghost small" id="refreshCompanyApplicationHistory" hidden>刷新公司投递记录</button>
+          </div>
+          <div id="applicationCandidates"><p class="empty">正在读取已完成二筛的职位…</p></div>
+          <section class="card">
+            <h2>投递设置</h2>
+            <p id="applicationResume" class="hint">正在读取简历…</p>
+            <p id="applicationSessionNotice" class="notice" hidden>当前 Agent 会话仍在运行。请先点击右侧「停止」，再开始投递。</p>
+            <label class="field"><span>本次补充信息（可选）</span><textarea id="applicationNotes" rows="3" placeholder="例如：期望薪资、可入职日期；请填写真实信息，不要填写密码或验证码。"></textarea></label>
+            <label class="check auto-submit-toggle"><input id="tailorResumeApplications" type="checkbox" />为每个职位定制专属简历（关闭则所有职位都用基础简历，更快但不针对职位调整；LinkedIn 等网站已存有同一份时直接选用，不重复上传）</label>
+            <label class="check auto-submit-toggle"><input id="autoSubmitApplications" type="checkbox" />完全自动投递：填完后直接提交，不停下审核</label>
+            <p class="notice" id="reviewModeNotice">默认（不勾选）：每个职位填完后都会停在最终提交前，在下方显示填写内容、来源和截图。只有你点击「批准提交」后才会提交；你也可以要求修改或选择不投递。批量投递时请留在电脑前审核。</p>
+            <p class="notice danger" id="autoModeNotice" hidden>已选择完全自动投递：AI 会为每个勾选职位填写并直接点击最终提交，中途不会等你审核，提交后无法撤回。开始前会再弹窗确认一次。</p>
+            <p class="hint application-consent">点击「开始投递」即授权按所示底稿和知识库，为每个勾选职位填写申请；勾选「为每个职位定制专属简历」时，还会先定制、检查该职位的专属简历；勾选完全自动投递时还授权直接提交。职位只能邮件申请时，会写好邮件等你批准后用已授权的 Gmail 发出（完全自动投递则直接发往雇主域名的邮箱）。雇主申请网站需要账号时，会用保存的账号登录，没有就自动注册（随机密码先保存在「网站账号」），邮箱验证码从已连接的 Gmail 读取。定制失败会暂停；遇到图形验证码、手机两步验证、邮箱里找不到的验证码或未知必填信息时，会在右侧终端等待你处理。</p>
+            <div class="actions application-toolbar">
+              <button class="primary" id="startApplications" disabled>开始投递（0）</button>
+              <button class="secondary" id="pauseApplications" hidden>暂停队列</button>
+              <button class="primary" id="resumeApplications" hidden>继续队列</button>
+              <button class="ghost" id="cancelApplications" hidden>结束队列</button>
+            </div>
+          </section>
+          <section class="card" id="applicationProgress" aria-live="polite"><p class="muted">当前没有进行中或未完成的投递。</p></section>
+          <section class="card" id="qaPanel">
+            <h2>问答库沉淀</h2>
+            <p class="hint">投递中你向 Agent 提供的新事实会列在这里。只有你点击「保存」才会写入问答库账本（application_qa_ledger.jsonl），之后的职位和新队列都会直接使用；在终端里说「可以保存」不算数，职位专属的回答不会出现在这里。也可以在下方「手动添加问答」里自己填写问题和答案。</p>
+            <div id="qaPending" aria-live="polite"><p class="muted">暂无待确认的回答。</p></div>
+            <details id="qaManualBox"><summary>手动添加问答</summary><div id="qaManual"><p class="muted">正在读取问答库…</p></div></details>
+            <details id="qaConfirmedBox"><summary id="qaConfirmedSummary">已保存的回答</summary><div id="qaConfirmed"></div></details>
+          </section>
+          <details class="card" id="applicationSubmittedBox"><summary id="applicationSubmittedSummary">已完成投递</summary><div id="applicationSubmitted"></div></details>
+          <details class="card" id="applicationFinishedBox"><summary id="applicationFinishedSummary">已完成队列</summary><div id="applicationFinished"></div></details>
+        </div>
+
+        <!-- Profile -->
+        <div class="panel" id="tab-profile" hidden>
+          <h1>个人资料</h1>
+          <p class="muted">初次匹配只读取最新简历和本次搜索条件。明确不提供签证赞助的职位归为「不可用」，不进入二筛；完成后自动读取参考文件，二次筛选初次为中或高的职位。</p>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>参考文件 <span class="count" id="referenceCount"></span></h2>
+              <button type="button" class="primary small" id="addReference">添加文件</button>
+            </div>
+            <p class="hint">
+              供二次筛选和重新判断使用的补充资料，不参与初次匹配。支持 .txt 和 .md 文件，也可以直接粘贴文字；不限字数。
+            </p>
+            <ul class="file-list" id="referenceList"></ul>
+            <p class="hint" id="referenceUsage"></p>
+          </section>
+
+          <section class="card">
+            <h2>简历</h2>
+            <p class="hint">Agent 读取这里最新上传的一份（支持 PDF、Word、TXT、MD）。</p>
+            <ul class="resume-list" id="resumeList"></ul>
+            <div class="row upload">
+              <input id="resumeFile" type="file" accept=".pdf,.docx,.txt,.md" hidden />
+              <button type="button" class="ghost" id="pickResumeFile">选择文件</button>
+              <span class="muted" id="resumeFileLabel" aria-live="polite">未选择文件</span>
+              <button type="button" class="secondary" id="uploadResume">上传简历</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>邮箱（读取验证码 · 发送申请邮件）</h2>
+              <span class="badge" id="gmailStatus">未连接</span>
+            </div>
+            <p class="hint">
+              连接 Gmail 后，Agent 登录、注册或提交申请时，可以自己读取网站发来的验证码和验证链接（读取权限，不能删信）。验证链接只会交给与该网站同一域名的地址。
+            </p>
+            <p class="hint">
+              授权时若同时勾选「发送邮件」，职位只能邮件申请（页面上只有一个邮箱地址，没有在线表单）时，Agent 会写好邮件、附上该职位的简历，由你在「自动投递」页批准后，用这个邮箱发出——发信的是 Auto_Job 本身，Agent 不能自己发信，每封邮件只在你批准那一份内容后发送一次（完全自动投递队列例外，且只发往与雇主域名相符的邮箱）。不勾选则只读，这类职位会停下来等你。
+            </p>
+            <p class="form-error" id="gmailError" hidden></p>
+            <details class="setup-steps">
+              <summary>第一次使用：创建自己的 Google OAuth 客户端（约 5 分钟）</summary>
+              <ol>
+                <li>打开 <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console → 凭据</a>，新建一个项目。</li>
+                <li>在「API 和服务 → 库」里搜索并启用 <b>Gmail API</b>。</li>
+                <li>在 <a href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noopener">Google Auth Platform → 数据访问</a> 添加范围 <code>gmail.readonly</code>，以及（要让邮件申请可用时）<code>gmail.send</code>。</li>
+                <li>在 <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">受众群体 → 测试用户</a> 里加上你的 Gmail 地址，应用保持「测试」状态即可（测试状态约每 7 天需要重新连接一次）。</li>
+                <li>回到「凭据」，创建 OAuth 客户端 ID，应用类型选 <b>桌面应用</b>（不需要填重定向 URI）。如果选「Web 应用」，请把下面的重定向 URI 加进去。</li>
+                <li>把 Client ID 和 Client secret 填到下面，保存后点「连接 Gmail」，在弹出的 Google 页面里同意授权（想用邮件申请就保持「发送邮件」勾选）。已经连接过的邮箱要重新连接一次，才有发送权限。</li>
+              </ol>
+            </details>
+            <div class="form">
+              <label class="field">
+                <span>Client ID</span>
+                <input id="gmailClientId" type="text" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" />
+              </label>
+              <label class="field">
+                <span>Client secret</span>
+                <input id="gmailClientSecret" type="password" autocomplete="new-password" />
+              </label>
+              <label class="field">
+                <span>重定向 URI（仅「Web 应用」类型需要）</span>
+                <input id="gmailRedirect" type="text" readonly />
+              </label>
+              <div class="actions">
+                <button type="button" class="secondary" id="saveGmailClient">保存客户端</button>
+                <button type="button" class="primary" id="connectGmail">连接 Gmail</button>
+                <button type="button" class="ghost" id="testGmail">测试</button>
+                <button type="button" class="ghost danger" id="disconnectGmail">断开</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Telegram（在手机上回复 Agent）</h2>
+              <span class="badge" id="telegramStatus">未设置</span>
+            </div>
+            <p class="hint">
+              绑定后，Agent 停下来等你回复、申请表等你审核、网站要求验证码，或投递和搜索有结果时，会给你的 Telegram 发消息，不用守在电脑前。回复文字会输入到右侧终端，和在电脑上打字一样；审核和验证码用消息下面的按钮，作用和这个页面的按钮相同（批准要再点一次确认）。文字回复永远不算批准提交。消息经过 Telegram 的服务器，审核稿里的个人信息（地址、电话、EEO 回答等）也会发过去。
+            </p>
+            <p class="form-error" id="telegramError" hidden></p>
+            <details class="setup-steps">
+              <summary>第一次使用：创建自己的 Telegram 机器人（约 2 分钟）</summary>
+              <ol>
+                <li>在 Telegram 里搜索 <b>@BotFather</b>（认准认证标记），发送 <code>/newbot</code>，按提示填写名字和用户名（用户名必须以 bot 结尾）。</li>
+                <li>BotFather 会回复一串令牌（形如 <code>123456789:AAH…</code>）。把它粘贴到下面，点「保存令牌」。</li>
+                <li>点「绑定 Telegram」，打开下面出现的链接（或在机器人对话里发送显示的 <code>/start …</code> 命令）。机器人回复「已绑定」就完成了。</li>
+                <li>电脑要保持开机、不睡眠，Auto_Job 保持运行。图形验证码和手机两步验证仍要在电脑上完成，不在电脑旁时可以用远程桌面（例如 Chrome 远程桌面）。</li>
+              </ol>
+            </details>
+            <div class="form">
+              <label class="field">
+                <span>机器人令牌</span>
+                <input id="telegramToken" type="password" autocomplete="new-password" />
+              </label>
+              <div class="actions">
+                <button type="button" class="secondary" id="saveTelegramToken">保存令牌</button>
+                <button type="button" class="primary" id="pairTelegram">绑定 Telegram</button>
+                <button type="button" class="ghost" id="testTelegram">测试</button>
+                <button type="button" class="ghost danger" id="unpairTelegram">解除绑定</button>
+                <button type="button" class="ghost danger" id="removeTelegram">删除</button>
+              </div>
+              <p class="hint" id="telegramPairing" hidden></p>
+              <label class="check"><input id="telegramScreenshots" type="checkbox" />审核时把每一步的截图也发到 Telegram</label>
+              <p class="hint" id="telegramMuteState"></p>
+              <div class="actions" id="telegramMuteActions">
+                <button type="button" class="secondary" data-mute-minutes="60">静音 1 小时</button>
+                <button type="button" class="secondary" data-mute-minutes="480">静音 8 小时</button>
+                <button type="button" class="secondary" data-mute-forever>一直静音</button>
+                <button type="button" class="primary" id="unmuteTelegram">恢复通知</button>
+              </div>
+              <p class="hint">静音或关闭某类通知只影响 Auto_Job 主动发来的消息；你发的回复、已发出的按钮和 /status 照常有效。静音期间的结果、完成通知不会补发，但仍在等你审核的申请表会在恢复后补发。</p>
+              <div id="telegramNotify">
+                <label class="check"><input type="checkbox" data-notify="review" />申请表等你审核（含批准按钮）</label>
+                <label class="check"><input type="checkbox" data-notify="permission" />Agent 请求权限确认</label>
+                <label class="check"><input type="checkbox" data-notify="question" />Agent 等你回复、处理，或要邮箱验证码</label>
+                <label class="check"><input type="checkbox" data-notify="result" />每个职位的投递结果</label>
+                <label class="check"><input type="checkbox" data-notify="queue" />投递队列和搜索结束</label>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>网站账号 <span class="count" id="credentialCount"></span></h2>
+              <button type="button" class="primary small" id="addCredential">添加账号</button>
+            </div>
+            <p class="hint">
+              Agent 登录网站时按域名查找：先找这个网站，再找它的上级域名（例如 stripe.wd5.myworkdayjobs.com → myworkdayjobs.com），都没有就用 <code>default</code> 默认账号。投递会话遇到没有账号的网站会自动注册：先生成随机密码并保存在这里，再填写注册表单；密码被拒时会自动重设，旧密码保留在历史里。账号加密保存在本机 <code>secrets/</code> 文件夹。
+            </p>
+            <ul class="file-list" id="credentialList"></ul>
+            <details id="accountActivityBox">
+              <summary>本次启动后 Agent 的使用记录</summary>
+              <ul class="activity-list" id="accountActivity"></ul>
+            </details>
+          </section>
+
+          <dialog id="credentialDialog">
+            <form id="credentialForm" class="form">
+              <h2 id="credentialTitle">添加账号</h2>
+              <label class="field">
+                <span>网站</span>
+                <input id="credentialScope" type="text" required placeholder="例如 greenhouse.io，或 default（默认账号）" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>登录邮箱</span>
+                <input id="credentialEmail" type="email" required autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>密码</span>
+                <input id="credentialPassword" type="password" autocomplete="new-password" />
+                <small id="credentialPasswordHint"></small>
+              </label>
+              <label class="field">
+                <span>备注（可选）</span>
+                <input id="credentialNote" type="text" maxlength="300" />
+              </label>
+              <p class="form-error" id="credentialError" role="alert" hidden></p>
+              <div class="actions">
+                <button type="button" class="ghost" id="cancelCredential">取消</button>
+                <button type="submit" class="primary" id="saveCredential">保存</button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog id="referenceDialog">
+            <form id="referenceForm" class="form">
+              <h2>添加参考文件</h2>
+              <div class="row upload">
+                <input id="referenceFile" type="file" accept=".txt,.md,.markdown" hidden />
+                <button type="button" class="ghost" id="pickReferenceFile">选择文件</button>
+                <span class="muted" id="referenceFileLabel" aria-live="polite">未选择文件</span>
+              </div>
+              <small>选择 .txt 或 .md 文件，也可以直接在下面粘贴文字。</small>
+              <label class="field">
+                <span>名称</span>
+                <input id="referenceName" type="text" maxlength="100" required placeholder="例如：求职目标" />
+              </label>
+              <label class="field">
+                <span>内容</span>
+                <textarea id="referenceContent" rows="12" required></textarea>
+                <small id="referenceChars"></small>
+              </label>
+              <p class="form-error" id="referenceError" role="alert" hidden></p>
+              <div class="actions">
+                <button type="button" class="ghost" id="cancelReference">取消</button>
+                <button type="submit" class="primary" id="saveReference">添加</button>
+              </div>
+            </form>
+          </dialog>
+        </div>
+      </section>
+
+      <div class="splitter" id="splitter" title="拖动调整宽度"></div>
+
+      <aside class="terminal-panel" id="terminalPanel">
+        <div class="terminal-header">
+          <span class="status" id="sessionStatus"><span class="dot"></span>未运行</span>
+          <div class="terminal-actions">
+            <button class="ghost small dark" id="newSession" title="用当前选择的 Agent 开一个新会话">新会话</button>
+            <button class="ghost small dark" id="stopSession" disabled>停止</button>
+            <button class="ghost small dark" id="togglePanel" title="收起终端">收起</button>
+          </div>
+        </div>
+        <div class="terminal" id="terminal"></div>
+      </aside>
+    </main>
+
+    <div class="quit-screen" id="quitScreen" role="status" hidden>
+      <div class="quit-card">
+        <h1>Auto_Job 已退出</h1>
+        <p class="muted">后台服务和 Agent 会话已关闭，可以关掉这个页面了。</p>
+        <p class="muted">再次使用时，双击「start-background.vbs」。</p>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

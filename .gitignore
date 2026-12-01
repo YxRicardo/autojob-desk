@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+
+# Runtime state, browser sessions and local credentials
+/runs/
+/logs/
+/.agent/
+/.agents/
+/.codex/
+/.aws/
+/.playwright-output/
+/.browser-profile*/
+/secrets/
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+# Private profile and application materials
+/resume/
+/reference/
+/local/
+/application-materials.json
+/knowledge-base.md
+/application_qa.json
+/application_qa_ledger.jsonl
+/profile.json
+/excluded_jobs.json
+
+# Scratch exports and captures at the repository root
+/browser/
+/resume-drafts/
+/*.pdf
+/*.docx
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.txt
+!/requirements.txt
